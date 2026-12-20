@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Angry Snowplow</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <!-- 3D WebGL viewport -->
+    <canvas id="gl-canvas"></canvas>
+    <!-- Crisp 2D HUD & 3D-projected floating badges / windshield splats -->
+    <canvas id="overlay-canvas"></canvas>
+
+    <!-- Top HUD -->
+    <header id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="stat-pill score-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div id="combo-pill" class="stat-pill combo-pill hidden">
+          <span id="hud-combo" class="combo-text">x2 COMBO!</span>
+        </div>
+        <div class="stat-pill snow-pill">
+          <span class="stat-label">SNOW PLOWED</span>
+          <span id="hud-snow" class="stat-value">0 t</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="weather-pill">
+          <span id="hud-weather-icon" class="weather-icon">❄️</span>
+          <div class="weather-meta">
+            <span id="hud-stage" class="stage-label">STAGE 1</span>
+            <span id="hud-weather" class="weather-label">Crisp Flurries</span>
+          </div>
+          <div class="accum-meter" title="Road snow accumulation">
+            <div class="accum-label">DEPTH</div>
+            <div class="accum-bar-bg">
+              <div id="hud-snow-depth" class="accum-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="plow-health-pill">
+          <div class="health-header">
+            <span class="stat-label">PLOW ARMOR</span>
+            <span id="hud-hp-text" class="hp-text">100%</span>
+          </div>
+          <div class="health-bar-bg">
+            <div id="hud-hp-fill" class="health-bar-fill"></div>
+          </div>
+        </div>
+        <div class="boost-pill">
+          <span class="stat-label">TURBO</span>
+          <div class="boost-bar-bg">
+            <div id="hud-boost-fill" class="boost-bar-fill"></div>
+          </div>
+        </div>
+        <button id="btn-audio" class="icon-btn" title="Toggle Music & SFX (M)" aria-label="Toggle Audio">🔊</button>
+        <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause Game">⏸</button>
+      </div>
+    </header>
+
+    <!-- Toast banner for weather shifts / new hazards -->
+    <div id="toast-banner" class="toast-banner hidden">
+      <span id="toast-icon" class="toast-icon">⚠️</span>
+      <span id="toast-text" class="toast-text">Reinforced mailboxes ahead!</span>
+    </div>
+
+    <!-- Bottom compact controls hint -->
+    <div id="controls-bar" class="controls-bar hidden">
+      <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Veer</span>
+      <span><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> Speed</span>
+      <span><kbd>Shift</kbd> Angry Boost + Snow Wave</span>
+      <span><kbd>Space</kbd> Horn</span>
+      <span><kbd>M</kbd> Audio</span>
+    </div>
+
+    <!-- Title / Start Overlay -->
+    <section id="screen-title" class="modal-screen">
+      <div class="card title-card">
+        <div class="title-badge">WINTER ARCADE EDITION</div>
+        <h1 class="game-title">ANGRY SNOWPLOW</h1>
+        <p class="tagline">
+          Scrape the drifts. Launch the mailboxes. Spray cranky homeowners back inside!
+        </p>
+
+        <div class="howto-grid">
+          <div class="howto-item">
+            <div class="howto-icon">📬</div>
+            <div>
+              <strong>Smash Mailboxes</strong>
+              <p>Veer onto the curb to knock down rural boxes, deluxe boxes &amp; big Post Office boxes for big points.</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-icon">🔩</div>
+            <div>
+              <strong>Spot Reinforced Posts</strong>
+              <p>Watch closely for subtle <em>concrete bases &amp; iron straps</em>—hitting them damages your plow!</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-icon">⛄</div>
+            <div>
+              <strong>Snow-Blast Homeowners</strong>
+              <p>Can't run 'em over—instead plow deep snow beside their yard to send a wave that chases them indoors!</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-icon">🌨️</div>
+            <div>
+              <strong>Dynamic Winter Weather</strong>
+              <p>Snow accumulates live on the road as flurries build into blizzards. Plow thick snow for steady points!</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-start" class="primary-btn">START PLOWING</button>
+        </div>
+        <p class="controls-preview">
+          Drive: <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> &nbsp;•&nbsp; Turbo Snow-Spray: <kbd>Shift</kbd> &nbsp;•&nbsp; Angry Horn: <kbd>Space</kbd>
+        </p>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="screen-pause" class="modal-screen hidden">
+      <div class="card compact-card">
+        <h2>PAUSED</h2>
+        <p class="subtitle">The engine's idling in the snowbank.</p>
+        <div class="button-row">
+          <button id="btn-resume" class="primary-btn">RESUME</button>
+          <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section id="screen-gameover" class="modal-screen hidden">
+      <div class="card gameover-card">
+        <div class="title-badge danger-badge">PLOW TOTALED!</div>
+        <h2 class="gameover-title">BENT BLADE, FULL FURY</h2>
+        <div class="summary-grid">
+          <div class="summary-stat">
+            <span class="summary-label">FINAL SCORE</span>
+            <span id="go-score" class="summary-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-label">BEST SCORE</span>
+            <span id="go-best" class="summary-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-label">MAILBOXES LAUNCHED</span>
+            <span id="go-mailboxes" class="summary-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-label">HOMEOWNERS SNOWED IN</span>
+            <span id="go-homeowners" class="summary-value">0</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-label">SNOW PLOWED</span>
+            <span id="go-snow" class="summary-value">0 t</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-label">STAGE REACHED</span>
+            <span id="go-stage" class="summary-value">1</span>
+          </div>
+        </div>
+        <div class="button-row">
+          <button id="btn-play-again" class="primary-btn">PLOW AGAIN</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
