@@ -98,6 +98,16 @@ export class AngrySnowplowGame {
     this.roadFloatBuf = new Float32Array(72000);
 
     this.keys = {};
+    this.touchInput = {
+      slideActive: false,
+      slideTargetX: 0,
+      slideSpeedAxis: 0,
+      left: false,
+      right: false,
+      up: false,
+      down: false,
+      boost: false,
+    };
     this.state = "title"; // title | playing | paused | gameover
     this.bestScore = Number(localStorage.getItem("angrySnowplowBest") || 0);
 
@@ -200,6 +210,7 @@ export class AngrySnowplowGame {
 
   startGame() {
     this.audio.init();
+    this.clearInputs();
     this._initRunState();
     this.state = "playing";
     this.audio.startMusic();
@@ -207,9 +218,21 @@ export class AngrySnowplowGame {
     this.showToast("❄️", "Stage 1: Scrape snow & smash mailboxes!");
   }
 
+  clearInputs() {
+    this.keys = {};
+    this.touchInput.slideActive = false;
+    this.touchInput.slideSpeedAxis = 0;
+    this.touchInput.left = false;
+    this.touchInput.right = false;
+    this.touchInput.up = false;
+    this.touchInput.down = false;
+    this.touchInput.boost = false;
+  }
+
   togglePause() {
     if (this.state === "playing") {
       this.state = "paused";
+      this.clearInputs();
       this.audio.updateContinuous(0, 0, false, false);
       this.ui.showScreen("paused");
     } else if (this.state === "paused") {
@@ -597,13 +620,19 @@ export class AngrySnowplowGame {
 
   _updateTruck(dt) {
     const t = this.truck;
-    const steerLeft = this.keys["ArrowLeft"] || this.keys["KeyA"];
-    const steerRight = this.keys["ArrowRight"] || this.keys["KeyD"];
-    const accel = this.keys["ArrowUp"] || this.keys["KeyW"];
-    const brake = this.keys["ArrowDown"] || this.keys["KeyS"];
-    const wantBoost = this.keys["ShiftLeft"] || this.keys["ShiftRight"];
+    const ti = this.touchInput;
+    const steerLeft = this.keys["ArrowLeft"] || this.keys["KeyA"] || ti.left;
+    const steerRight = this.keys["ArrowRight"] || this.keys["KeyD"] || ti.right;
+    const accel = this.keys["ArrowUp"] || this.keys["KeyW"] || ti.up;
+    const brake = this.keys["ArrowDown"] || this.keys["KeyS"] || ti.down;
+    const wantBoost = this.keys["ShiftLeft"] || this.keys["ShiftRight"] || ti.boost;
 
-    const steerInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+    const buttonSteer = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+    const speedAxis = clamp(
+      (accel ? 1 : 0) - (brake ? 1 : 0) + (ti.slideActive ? ti.slideSpeedAxis : 0),
+      -1,
+      1
+    );
 
     // Boost logic
     if (wantBoost && t.boost > 5) {
@@ -616,9 +645,7 @@ export class AngrySnowplowGame {
 
     // Speed scales gently with stage so the game gets more exhilarating!
     const baseCruise = 20 + Math.min(8, (this.stage - 1) * 1.4);
-    let targetSpeed = baseCruise;
-    if (accel) targetSpeed += 8.5;
-    if (brake) targetSpeed -= 8.5;
+    let targetSpeed = baseCruise + speedAxis * 8.5;
     if (t.boosting) targetSpeed += 11.5;
 
     // Deep snow gives a tiny tactile drag feel unless boosting
@@ -627,11 +654,22 @@ export class AngrySnowplowGame {
 
     t.speed = lerp(t.speed, targetSpeed, clamp(dt * 5.2, 0, 1));
 
-    // Snappy, super-responsive lateral veering physics!
+    // Snappy, super-responsive lateral veering physics (supports both keyboard/buttons & 1:1 touch slide!)
     const maxLatSpeed = t.boosting ? 17.5 : 14.5;
-    const targetVx = steerInput * maxLatSpeed;
-    const latResponse = steerInput !== 0 ? 15.0 : 12.0;
-    t.vx = lerp(t.vx, targetVx, clamp(dt * latResponse, 0, 1));
+    let steerVisualTarget = -buttonSteer * 0.42;
+
+    if (buttonSteer !== 0) {
+      const targetVx = buttonSteer * maxLatSpeed;
+      t.vx = lerp(t.vx, targetVx, clamp(dt * 15.0, 0, 1));
+    } else if (ti.slideActive) {
+      const clampedTarget = clamp(ti.slideTargetX, -TRUCK_MAX_X, TRUCK_MAX_X);
+      const diff = clampedTarget - t.x;
+      const targetVx = clamp(diff * 9.5, -maxLatSpeed * 1.15, maxLatSpeed * 1.15);
+      t.vx = lerp(t.vx, targetVx, clamp(dt * 18.0, 0, 1));
+      steerVisualTarget = clamp(-targetVx / maxLatSpeed, -1, 1) * 0.42;
+    } else {
+      t.vx = lerp(t.vx, 0, clamp(dt * 12.0, 0, 1));
+    }
 
     t.x += t.vx * dt;
     t.z -= t.speed * dt;
@@ -655,14 +693,14 @@ export class AngrySnowplowGame {
     // Expressive cartoon body roll, yaw & angry angled plow blade!
     const targetYaw = clamp(-t.vx * 0.025, -0.36, 0.36);
     const targetRoll = clamp(t.vx * 0.015, -0.22, 0.22);
-    const targetPitch = t.boosting ? -0.055 : brake ? 0.045 : 0;
+    const targetPitch = t.boosting ? -0.055 : speedAxis < -0.2 ? 0.045 : 0;
     const targetBlade = clamp(-t.vx * 0.032, -0.42, 0.42);
 
     t.yaw = lerp(t.yaw, targetYaw, clamp(dt * 12, 0, 1));
     t.roll = lerp(t.roll, targetRoll, clamp(dt * 10, 0, 1));
     t.pitch = lerp(t.pitch, targetPitch, clamp(dt * 8, 0, 1));
     t.bladeAngle = lerp(t.bladeAngle, targetBlade, clamp(dt * 14, 0, 1));
-    t.steerVisual = lerp(t.steerVisual, -steerInput * 0.42, clamp(dt * 14, 0, 1));
+    t.steerVisual = lerp(t.steerVisual, steerVisualTarget, clamp(dt * 14, 0, 1));
     t.wheelSpin += t.speed * dt * 2.1;
 
     if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt * 3.5);
@@ -849,6 +887,9 @@ export class AngrySnowplowGame {
           this.damageFlash = 1.0;
           t.speed = Math.max(10, t.speed * 0.55);
           t.vx = -m.side * 10.5;
+          if (this.touchInput.slideActive) {
+            this.touchInput.slideTargetX = clamp(t.x - m.side * 1.4, -TRUCK_MAX_X, TRUCK_MAX_X);
+          }
           this.combo = 1;
           this.comboTimer = 0;
           this.cam.shake = 0.85;
@@ -1209,6 +1250,7 @@ export class AngrySnowplowGame {
 
   _triggerGameOver() {
     this.state = "gameover";
+    this.clearInputs();
     this.audio.updateContinuous(0, 0, false, false);
     this.audio.stopMusic();
     if (this.score > this.bestScore) {

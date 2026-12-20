@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Angry Snowplow</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -72,13 +72,50 @@
       <span id="toast-text" class="toast-text">Reinforced mailboxes ahead!</span>
     </div>
 
-    <!-- Bottom compact controls hint -->
+    <!-- Bottom compact keyboard controls hint (desktop) -->
     <div id="controls-bar" class="controls-bar hidden">
       <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Veer</span>
       <span><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> Speed</span>
       <span><kbd>Shift</kbd> Angry Boost + Snow Wave</span>
       <span><kbd>Space</kbd> Horn</span>
       <span><kbd>M</kbd> Audio</span>
+    </div>
+
+    <!-- Mobile / Touch Controls Overlay (auto-shown on touch devices during gameplay) -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Controls">
+      <!-- Slide-to-Steer Zone (Mode: slide) -->
+      <div id="touch-slide-zone" class="touch-slide-zone">
+        <div id="slide-guide" class="slide-guide">
+          <span class="slide-arrow">◀</span>
+          <span class="slide-label">SLIDE TO STEER</span>
+          <span class="slide-arrow">▶</span>
+          <div id="slide-puck" class="slide-puck hidden"></div>
+        </div>
+      </div>
+
+      <!-- Classic Arcade Buttons (Mode: buttons) -->
+      <div id="touch-btn-zone" class="touch-btn-zone hidden">
+        <div class="touch-speed-col">
+          <button id="touch-up" class="touch-btn touch-btn-small" aria-label="Accelerate">▲</button>
+          <button id="touch-down" class="touch-btn touch-btn-small" aria-label="Brake">▼</button>
+        </div>
+        <div class="touch-steer-row">
+          <button id="touch-left" class="touch-btn touch-btn-steer" aria-label="Steer Left">◀</button>
+          <button id="touch-right" class="touch-btn touch-btn-steer" aria-label="Steer Right">▶</button>
+        </div>
+      </div>
+
+      <!-- Right-Hand Action Buttons (Turbo + Horn, always available in touch mode) -->
+      <div class="touch-actions">
+        <button id="touch-horn" class="touch-btn touch-btn-horn" aria-label="Horn">
+          <span class="touch-btn-icon">📣</span>
+          <span class="touch-btn-text">HORN</span>
+        </button>
+        <button id="touch-turbo" class="touch-btn touch-btn-turbo" aria-label="Turbo Snow Wave">
+          <span class="touch-btn-icon">🔥</span>
+          <span class="touch-btn-text">TURBO</span>
+        </button>
+      </div>
     </div>
 
     <!-- Title / Start Overlay -->
@@ -121,11 +158,22 @@
           </div>
         </div>
 
+        <div id="title-touch-picker" class="touch-mode-picker hidden">
+          <span class="picker-label">TOUCH CONTROLS:</span>
+          <div class="segmented-toggle" role="group" aria-label="Touch Control Mode">
+            <button type="button" class="seg-btn active" data-touch-mode="slide">Slide to Steer</button>
+            <button type="button" class="seg-btn" data-touch-mode="buttons">Arcade Buttons</button>
+          </div>
+        </div>
+
         <div class="title-actions">
           <button id="btn-start" class="primary-btn">START PLOWING</button>
         </div>
-        <p class="controls-preview">
+        <p class="controls-preview controls-preview-desktop">
           Drive: <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> &nbsp;•&nbsp; Turbo Snow-Spray: <kbd>Shift</kbd> &nbsp;•&nbsp; Angry Horn: <kbd>Space</kbd>
+        </p>
+        <p class="controls-preview controls-preview-touch hidden">
+          Slide finger left/right to steer (up/down for speed) &nbsp;•&nbsp; Hold <strong>TURBO</strong> for wide snow waves &nbsp;•&nbsp; Tap <strong>HORN</strong>
         </p>
       </div>
     </section>
@@ -135,6 +183,15 @@
       <div class="card compact-card">
         <h2>PAUSED</h2>
         <p class="subtitle">The engine's idling in the snowbank.</p>
+
+        <div id="pause-touch-picker" class="touch-mode-picker hidden">
+          <span class="picker-label">TOUCH CONTROLS:</span>
+          <div class="segmented-toggle" role="group" aria-label="Touch Control Mode">
+            <button type="button" class="seg-btn active" data-touch-mode="slide">Slide</button>
+            <button type="button" class="seg-btn" data-touch-mode="buttons">Buttons</button>
+          </div>
+        </div>
+
         <div class="button-row">
           <button id="btn-resume" class="primary-btn">RESUME</button>
           <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
