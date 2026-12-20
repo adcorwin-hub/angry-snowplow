@@ -604,4 +604,92 @@ export class SoundEngine {
     n.start(t);
     n.stop(t + 0.78);
   }
+
+  playCarHit() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+
+    // Heavy body impact crunch
+    const thud = ctx.createOscillator();
+    const thudG = ctx.createGain();
+    thud.type = "sawtooth";
+    thud.frequency.setValueAtTime(135, t);
+    thud.frequency.exponentialRampToValueAtTime(36, t + 0.28);
+    thudG.gain.setValueAtTime(0.48, t);
+    thudG.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    thud.connect(thudG);
+    thudG.connect(this.sfxGain);
+    thud.start(t);
+    thud.stop(t + 0.34);
+
+    // Metallic crash burst
+    const n = ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1800;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.38, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    n.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.sfxGain);
+    n.start(t);
+    n.stop(t + 0.24);
+
+    // Comical car-alarm double BEEP-BEEP as the car gets tossed aside!
+    for (let i = 0; i < 2; i++) {
+      const st = t + 0.08 + i * 0.16;
+      for (const freq of [440, 554]) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "square";
+        o.frequency.setValueAtTime(freq, st);
+        g.gain.setValueAtTime(0.11, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.11);
+        o.connect(g);
+        g.connect(this.sfxGain);
+        o.start(st);
+        o.stop(st + 0.12);
+      }
+    }
+  }
+
+  playCarBuried() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+
+    // Big heavy snow-wave WHOOSH-DUMP onto the car!
+    const n = ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "bandpass";
+    lp.frequency.setValueAtTime(1100, t);
+    lp.frequency.exponentialRampToValueAtTime(260, t + 0.32);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.36, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    n.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.sfxGain);
+    n.start(t);
+    n.stop(t + 0.38);
+
+    // Muffled little car-lock chirp + triumphant 3-note bonus chime!
+    [523, 659, 988].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "triangle";
+      const st = t + 0.08 + i * 0.065;
+      o.frequency.setValueAtTime(f, st);
+      g.gain.setValueAtTime(0.24, st);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.22);
+      o.connect(g);
+      g.connect(this.sfxGain);
+      o.start(st);
+      o.stop(st + 0.24);
+    });
+  }
 }

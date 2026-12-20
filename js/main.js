@@ -126,6 +126,8 @@ const ui = {
     el("go-best").textContent = stats.best.toLocaleString();
     el("go-mailboxes").textContent = String(stats.mailboxes);
     el("go-homeowners").textContent = String(stats.homeowners);
+    const goCars = el("go-cars");
+    if (goCars) goCars.textContent = String(stats.carsBuried || 0);
     el("go-snow").textContent = `${stats.snow} t`;
     el("go-stage").textContent = String(stats.stage);
     this.showScreen("gameover");

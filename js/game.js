@@ -11,6 +11,7 @@ import { SoundEngine } from "./audio.js";
 
 const ROAD_HALF_W = 6.6;
 const TRUCK_MAX_X = 5.65;
+const PARKED_CAR_X = 5.25;
 const MAILBOX_X = 6.75;
 const HOMEOWNER_X = 9.35;
 const HOUSE_X = 16.0;
@@ -134,11 +135,13 @@ export class AngrySnowplowGame {
     this.snowPlowedTons = 0;
     this.mailboxesHit = 0;
     this.homeownersSnowed = 0;
+    this.carsBuried = 0;
     this.combo = 1;
     this.comboTimer = 0;
     this.stage = 1;
     this.distance = 0;
 
+    this.shownCarTip = false;
     this.shownReinforcedTip = false;
     this.shownHomeownerTip = false;
 
@@ -188,6 +191,7 @@ export class AngrySnowplowGame {
 
     // World entities
     this.mailboxes = [];
+    this.parkedCars = [];
     this.homeowners = [];
     this.snowDrifts = [];
     this.repairs = [];
@@ -201,6 +205,7 @@ export class AngrySnowplowGame {
 
     this.nextSceneryZ = 10;
     this.nextMailboxZ = -22;
+    this.nextParkedCarZ = -88;
     this.nextDriftZ = -18;
     this.nextRepairZ = -140;
 
@@ -424,7 +429,52 @@ export class AngrySnowplowGame {
       this.nextDriftZ -= 15 + Math.random() * 14;
     }
 
-    // 4. Occasional Repair Crates when player advances
+    // 4. Illegally Parked Cars along road curbs
+    while (this.nextParkedCarZ > horizonZ) {
+      const z = this.nextParkedCarZ;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const carTints = [
+        [0.92, 0.24, 0.26], // Cherry red
+        [0.98, 0.76, 0.16], // Taxi yellow
+        [0.24, 0.54, 0.94], // Cobalt blue
+        [0.2, 0.72, 0.54],  // Mint green
+        [0.64, 0.34, 0.86], // Violet
+        [0.95, 0.48, 0.18], // Tangerine
+      ];
+      // Avoid clipping directly on top of a mailbox on the same curb
+      const blockedByMailbox = this.mailboxes.some(
+        (m) => m.side === side && Math.abs(m.z - z) < 6.5
+      );
+      const finalSide = blockedByMailbox ? -side : side;
+      const stillBlocked = this.mailboxes.some(
+        (m) => m.side === finalSide && Math.abs(m.z - z) < 6.5
+      );
+      if (!stillBlocked) {
+        this.parkedCars.push({
+          side: finalSide,
+          x: finalSide * PARKED_CAR_X,
+          y: 0,
+          z,
+          rx: 0,
+          ry: finalSide === 1 ? 0 : Math.PI,
+          rz: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          vrx: 0,
+          vry: 0,
+          vrz: 0,
+          state: "parked", // parked | buried | thrown
+          buryPop: 0,
+          points: 200,
+          tint: carTints[Math.floor(Math.random() * carTints.length)],
+        });
+      }
+      const carSpacing = clamp(56 - this.stage * 4.5, 28, 56);
+      this.nextParkedCarZ -= carSpacing + Math.random() * 24;
+    }
+
+    // 5. Occasional Repair Crates when player advances
     while (this.nextRepairZ > horizonZ) {
       this.repairs.push({
         x: (Math.random() - 0.5) * 7.6,
@@ -437,6 +487,11 @@ export class AngrySnowplowGame {
   }
 
   _spawnMailbox(side, z, distAhead) {
+    // Don't overlap an illegally parked car on the same curb
+    if (this.parkedCars.some((c) => c.side === side && Math.abs(c.z - z) < 6.5)) {
+      return;
+    }
+
     // Progressive introduction of reinforced mailboxes starting at ~200m
     const reinforcedChance =
       distAhead < 200
@@ -552,6 +607,7 @@ export class AngrySnowplowGame {
     this._updateSnowGrid(dt, true);
     this._populateWorldAhead();
     this._updateMailboxes(dt);
+    this._updateParkedCars(dt);
     this._updateDriftsAndRepairs(dt);
     this._updateHomeowners(dt);
     this._updateSnowWaves(dt);
@@ -574,6 +630,11 @@ export class AngrySnowplowGame {
       } else {
         this.showToast("🚜", `Stage ${this.stage}: Snow & speed ramping up!`);
       }
+    }
+
+    if (!this.shownCarTip && this.distance > 58) {
+      this.shownCarTip = true;
+      this.showToast("🚗", "Illegally parked cars! Skim close to bury them in snow (+200) — don't hit them!");
     }
 
     if (!this.shownReinforcedTip && this.distance > 195) {
@@ -976,6 +1037,129 @@ export class AngrySnowplowGame {
     }
   }
 
+  _updateParkedCars(dt) {
+    const t = this.truck;
+    const truckMidZ = t.z - 1.1;
+
+    for (const c of this.parkedCars) {
+      if (c.buryPop > 0) {
+        c.buryPop = Math.max(0, c.buryPop - dt * 2.8);
+      }
+
+      if (c.state === "thrown") {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.z += c.vz * dt;
+        c.vy -= 21 * dt;
+        c.rx += c.vrx * dt;
+        c.ry += c.vry * dt;
+        c.rz += c.vrz * dt;
+        if (c.y < 0.25) {
+          c.y = 0.25;
+          c.vy = Math.abs(c.vy) * 0.34;
+          c.vx *= 0.7;
+          c.vz *= 0.7;
+          c.vrx *= 0.65;
+          c.vrz *= 0.65;
+        }
+        continue;
+      }
+
+      const dz = Math.abs(c.z - truckMidZ);
+      const dx = Math.abs(c.x - t.x);
+
+      // Direct collision: car gets thrown aside, plow suffers damage!
+      if (dz < 3.05 && dx < 2.25) {
+        c.state = "thrown";
+        const throwDir = c.side;
+        c.vx = throwDir * (14 + Math.random() * 5.5) + t.vx * 0.35;
+        c.vy = 7.6 + Math.random() * 3.0;
+        c.vz = -t.speed * (0.65 + Math.random() * 0.25);
+        c.vrx = (Math.random() - 0.5) * 6;
+        c.vry = throwDir * (4.5 + Math.random() * 4);
+        c.vrz = -throwDir * (6.5 + Math.random() * 4.5);
+
+        const dmg = 16;
+        t.hp = Math.max(0, t.hp - dmg);
+        t.hitFlash = 0.9;
+        this.damageFlash = 0.85;
+        t.speed = Math.max(10, t.speed * 0.64);
+        t.vx = -c.side * 8.5;
+        if (this.touchInput.slideActive) {
+          this.touchInput.slideTargetX = clamp(t.x - c.side * 1.5, -TRUCK_MAX_X, TRUCK_MAX_X);
+        }
+        this.combo = 1;
+        this.comboTimer = 0;
+        this.cam.shake = Math.max(this.cam.shake, 0.68);
+
+        this.audio.playCarHit();
+        this._spawnPopup(c.x, 2.7, c.z, `CAR SMASH! -${dmg} HP`, "#ff5c6c", 1.3);
+
+        // Metal sparks & snow burst
+        for (let i = 0; i < 20; i++) {
+          const isSpark = i % 2 === 0;
+          this.particles.push({
+            x: c.x + (Math.random() - 0.5) * 1.5,
+            y: 0.9 + Math.random() * 0.8,
+            z: c.z + (Math.random() - 0.5) * 2.0,
+            vx: throwDir * (4 + Math.random() * 10) + (Math.random() - 0.5) * 8,
+            vy: 4 + Math.random() * 8,
+            vz: -t.speed * 0.3 + (Math.random() - 0.5) * 8,
+            size: isSpark ? 0.16 : 0.28,
+            life: 0.55 + Math.random() * 0.35,
+            maxLife: 0.9,
+            gravity: 16,
+            color: isSpark ? [1.0, 0.78, 0.18] : [0.95, 0.98, 1.0],
+          });
+        }
+
+        if (t.hp <= 0) {
+          this._triggerGameOver();
+          return;
+        }
+        continue;
+      }
+
+      // Close pass without hitting: plow piles snow right onto the illegally parked car for a bonus!
+      if (c.state === "parked" && dz < 3.4 && dx >= 2.25 && dx < 4.75) {
+        this._buryParkedCar(c);
+      }
+    }
+  }
+
+  _buryParkedCar(c) {
+    if (c.state !== "parked") return;
+    c.state = "buried";
+    c.buryPop = 1.0;
+
+    const pts = c.points * this.combo;
+    this.score += pts;
+    this.carsBuried++;
+    this.snowPlowedTons += 0.6;
+    this.combo = Math.min(8, this.combo + 1);
+    this.comboTimer = 4.2;
+
+    this.audio.playCarBuried();
+    this._spawnPopup(c.x, 2.95, c.z, `BURIED CAR! +${pts}`, "#7cf2ff", 1.32);
+
+    // Big cascade of snow arching off the plow onto the parked car!
+    for (let i = 0; i < 22; i++) {
+      this.particles.push({
+        x: c.x - c.side * (0.4 + Math.random() * 1.2),
+        y: 0.8 + Math.random() * 1.2,
+        z: c.z + (Math.random() - 0.5) * 3.2,
+        vx: c.side * (3.5 + Math.random() * 5.5),
+        vy: 3.5 + Math.random() * 5.5,
+        vz: (Math.random() - 0.5) * 4,
+        size: 0.26 + Math.random() * 0.3,
+        life: 0.65 + Math.random() * 0.3,
+        maxLife: 0.95,
+        gravity: 12,
+        color: [0.96, 0.99, 1.0],
+      });
+    }
+  }
+
   _updateDriftsAndRepairs(dt) {
     const t = this.truck;
     const bladeZ = t.z - 2.6;
@@ -1118,6 +1302,16 @@ export class AngrySnowplowGame {
         }
       }
 
+      // Check if snow wave buries an illegally parked car!
+      for (const c of this.parkedCars) {
+        if (c.state !== "parked") continue;
+        const dx = w.x - c.x;
+        const dz = w.z - c.z;
+        if (dx * dx + dz * dz < (w.radius + 1.9) * (w.radius + 1.9)) {
+          this._buryParkedCar(c);
+        }
+      }
+
       if (w.life <= 0) {
         this.snowWaves.splice(i, 1);
       }
@@ -1208,6 +1402,7 @@ export class AngrySnowplowGame {
   _cleanupBehind() {
     const cutZ = this.truck.z + 20;
     this.mailboxes = this.mailboxes.filter((m) => m.z < cutZ && m.y > -20);
+    this.parkedCars = this.parkedCars.filter((c) => c.z < cutZ + 4 && c.y > -20);
     this.homeowners = this.homeowners.filter((h) => h.z < cutZ && h.state !== "inside");
     this.snowDrifts = this.snowDrifts.filter((d) => d.z < cutZ && !d.hit);
     this.repairs = this.repairs.filter((r) => r.z < cutZ && !r.collected);
@@ -1262,6 +1457,7 @@ export class AngrySnowplowGame {
       best: this.bestScore,
       mailboxes: this.mailboxesHit,
       homeowners: this.homeownersSnowed,
+      carsBuried: this.carsBuried,
       snow: this.snowPlowedTons.toFixed(1),
       stage: this.stage,
     });
@@ -1341,6 +1537,26 @@ export class AngrySnowplowGame {
       const wob = m.wobble > 0 ? Math.sin(this.time * 45) * m.wobble * 0.16 : 0;
       composeTRS(this.tmpMat, m.x, m.y, m.z, m.rx, m.ry, m.rz + wob, 1, 1, 1);
       this.renderer.drawMesh(this.models[meshName], this.tmpMat, m.tint, m.wobble * 0.45);
+    }
+
+    // 5b. Illegally Parked Cars (normal, snow-buried, or tossed flying!)
+    for (const c of this.parkedCars) {
+      const isBuried = c.state === "buried";
+      const mesh = isBuried ? this.models.parkedCarBuried : this.models.parkedCar;
+      const popScale = c.buryPop > 0 ? 1 + Math.sin(c.buryPop * Math.PI) * 0.16 : 1;
+      composeTRS(
+        this.tmpMat,
+        c.x,
+        c.y,
+        c.z,
+        c.rx,
+        c.ry,
+        c.rz,
+        popScale,
+        popScale,
+        popScale
+      );
+      this.renderer.drawMesh(mesh, this.tmpMat, isBuried ? [1, 1, 1] : c.tint, c.buryPop * 0.3);
     }
 
     // 6. Angry Homeowners
@@ -1690,6 +1906,13 @@ export class AngrySnowplowGame {
     for (const d of this.snowDrifts) {
       if (d.hit || d.z > this.truck.z + 1 || d.z < this.truck.z - 56) continue;
       drawBadge(d.x, 1.55, d.z, "❄️", `+${d.points}`, "rgba(16, 48, 76, 0.82)", "#8be6ff", "#e8faff");
+    }
+
+    // Illegally Parked Cars (skim close to bury in snow for +200!)
+    for (const c of this.parkedCars) {
+      if (c.state !== "parked") continue;
+      if (c.z > this.truck.z + 3 || c.z < this.truck.z - 72) continue;
+      drawBadge(c.x, 2.6, c.z, "🚗❄️", `+${c.points}`, "rgba(24, 38, 66, 0.9)", "#6de8ff", "#ffffff");
     }
 
     // Angry Homeowners (snow-blast them back inside!)

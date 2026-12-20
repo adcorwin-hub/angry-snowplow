@@ -16,6 +16,9 @@ export function createModels(renderer) {
     homeowner: renderer.createMesh(buildHomeowner(false)),
     homeownerSnowed: renderer.createMesh(buildHomeowner(true)),
 
+    parkedCar: renderer.createMesh(buildParkedCar(false)),
+    parkedCarBuried: renderer.createMesh(buildParkedCar(true)),
+
     houseA: renderer.createMesh(buildHouse(0)),
     houseB: renderer.createMesh(buildHouse(1)),
     pineTree: renderer.createMesh(buildPineTree()),
@@ -349,6 +352,71 @@ function buildHomeowner(snowed) {
     b.addBox(-0.48, 1.06, 0, 0.2, 0.58, 0.2, coat, 0.05, 0, 0, 0.22);
     b.addBox(0.5, 1.38, 0.12, 0.2, 0.58, 0.2, coat, 0.05, -0.5, 0, -0.5);
     b.addSphere(0.66, 1.66, 0.28, 0.16, 5, 6, white, 0.1);
+  }
+
+  return b.toFloat32Array();
+}
+
+function buildParkedCar(buried) {
+  const b = new MeshBuilder();
+  // Neutral bright base body color so per-car tint creates colorful sedans!
+  const body = buried ? [0.76, 0.84, 0.92] : [0.94, 0.94, 0.96];
+  const roof = buried ? [0.85, 0.92, 0.98] : [0.88, 0.88, 0.92];
+  const glass = [0.14, 0.22, 0.34];
+  const bumper = [0.18, 0.2, 0.24];
+  const tire = [0.1, 0.11, 0.14];
+  const rim = [0.74, 0.78, 0.84];
+  const headGlow = [1.0, 0.94, 0.68];
+  const tailGlow = [1.0, 0.2, 0.18];
+  const hazardGlow = [1.0, 0.68, 0.08];
+  const snow = [0.96, 0.99, 1.0];
+  const icySnow = [0.88, 0.95, 1.0];
+
+  // 4 chunky wheels
+  for (const wx of [-0.88, 0.88]) {
+    for (const wz of [-1.25, 1.25]) {
+      b.addCylinder(wx, 0.34, wz, 0.34, 0.34, 0.26, 8, tire, 0.1, "x");
+      b.addCylinder(wx, 0.34, wz, 0.16, 0.16, 0.29, 6, rim, 0.6, "x");
+    }
+  }
+
+  // Lower body chassis & bumpers
+  b.addBox(0, 0.66, 0, 1.84, 0.62, 3.86, body, 0.32);
+  b.addBox(0, 0.44, -1.96, 1.88, 0.24, 0.18, bumper, 0.2);
+  b.addBox(0, 0.44, 1.96, 1.88, 0.24, 0.18, bumper, 0.2);
+
+  // Upper cabin & windows
+  b.addBox(0, 1.22, 0.12, 1.56, 0.56, 1.92, roof, 0.3);
+  // Front & rear windshields
+  b.addBox(0, 1.22, -0.86, 1.38, 0.44, 0.08, glass, 0.65);
+  b.addBox(0, 1.22, 1.1, 1.38, 0.44, 0.08, glass, 0.65);
+  // Side windows
+  b.addBox(-0.8, 1.22, 0.12, 0.06, 0.4, 1.58, glass, 0.65);
+  b.addBox(0.8, 1.22, 0.12, 0.06, 0.4, 1.58, glass, 0.65);
+
+  // Headlights, taillights & hazard blinkers (illegally parked!)
+  b.addBox(-0.62, 0.72, -1.95, 0.32, 0.18, 0.08, headGlow, -1.0);
+  b.addBox(0.62, 0.72, -1.95, 0.32, 0.18, 0.08, headGlow, -1.0);
+  b.addBox(-0.62, 0.72, 1.95, 0.34, 0.18, 0.08, tailGlow, -1.0);
+  b.addBox(0.62, 0.72, 1.95, 0.34, 0.18, 0.08, tailGlow, -1.0);
+  // Flashing amber hazard corners
+  b.addBox(-0.84, 0.74, 1.93, 0.18, 0.16, 0.1, hazardGlow, -1.0);
+  b.addBox(0.84, 0.74, 1.93, 0.18, 0.16, 0.1, hazardGlow, -1.0);
+  b.addBox(-0.84, 0.74, -1.93, 0.18, 0.16, 0.1, hazardGlow, -1.0);
+  b.addBox(0.84, 0.74, -1.93, 0.18, 0.16, 0.1, hazardGlow, -1.0);
+
+  if (buried) {
+    // Giant comical snowbank heaped right on top & around the illegally parked car!
+    b.addBox(0, 0.82, 0, 2.28, 0.96, 4.18, snow, 0.08);
+    b.addBox(0, 1.48, 0.06, 1.96, 0.74, 2.75, snow, 0.08);
+    b.addBox(-0.22, 1.88, 0.16, 1.42, 0.42, 1.85, icySnow, 0.1);
+    b.addBox(0.28, 1.76, -0.35, 1.25, 0.38, 1.65, snow, 0.08);
+    b.addBox(0, 1.22, -1.45, 1.75, 0.56, 1.15, icySnow, 0.08);
+    b.addBox(0, 1.22, 1.52, 1.75, 0.52, 1.1, snow, 0.08);
+  } else {
+    // Light dusting of snow on roof & hood before getting buried
+    b.addBox(0, 1.53, 0.12, 1.38, 0.08, 1.72, snow, 0.05);
+    b.addBox(0, 1.0, -1.38, 1.52, 0.07, 0.88, snow, 0.05);
   }
 
   return b.toFloat32Array();
